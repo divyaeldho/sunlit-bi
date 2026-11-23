@@ -3,8 +3,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from core.actions import (AUTO, LATE, MISSED, ON_TIME, OUTCOMES, PENDING, TYPE_ORDER, kpis, owner_view, prepare,
-                          today, weekly)
+from core.actions import (AUTO, LATE, MISSED, ON_TIME, OUTCOMES, PENDING, TYPE_ORDER, kpis, low_rm_cover, owner_view,
+                          prepare, today, weekly)
 from core.analytics import inr
 from core.config import ACT_TARGET_PCT, ACT_WITHIN_DAYS, SHEETS
 from core.ui import SERIES, STATUS, download, get_data, page_setup, show, sidebar
@@ -46,7 +46,7 @@ c[3].metric("Promise / target date reached", k["promise_due"], "follow up" if k[
 c[4].metric("New alerts — last 7 days", k["raised_7d"], f"{k['rising']} open alerts rising" if k["rising"] else None,
             delta_color="inverse" if k["rising"] else "off", delta_arrow="off")
 
-tabs = st.tabs(["📈 Weekly action %", "👤 By owner", "🚨 Open alerts", "🗂 All alerts"])
+tabs = st.tabs(["📈 Weekly action %", "👤 By owner", "🚨 Open alerts", "🔴 Low RM cover", "🗂 All alerts"])
 
 # ---- weekly ---------------------------------------------------------------------------------
 with tabs[0]:
@@ -159,6 +159,35 @@ with tabs[2]:
     download(v.drop(columns=["closed_flag"]), f"sunlit_open_alerts_{as_of:%Y%m%d}")
 
 with tabs[3]:
+    lr = low_rm_cover(b.get("rm_stock"), as_of)
+    st.caption("Alert type 3 — **Low RM stock cover** (owner: Aneesh, Purchase). Shown here only; not logged in the tracker. "
+               "Cover (days) = current stock ÷ daily RM requirement. Alert when cover is shorter than the purchase lead time, "
+               "i.e. a PO raised today would arrive after the stock runs out. Source: RM_Purch.")
+    if lr.empty:
+        st.success("No RM item has stock cover shorter than its lead time.")
+    else:
+        m = st.columns(4)
+        m[0].metric("RM items below lead time", len(lr))
+        m[1].metric("Out of stock", int((lr["risk"] == "🔴 Out of stock").sum()))
+        m[2].metric("Critical (< half lead time)", int((lr["risk"] == "🔴 Critical").sum()))
+        m[3].metric("Value to order now", inr(lr["need_value"].sum()))
+        rk = st.multiselect("Risk", ["🔴 Out of stock", "🔴 Critical", "🟠 Low"])
+        v = lr[lr["risk"].isin(rk)] if rk else lr
+        st.dataframe(v.drop(columns=["owner"]), hide_index=True, use_container_width=True, height=480,
+                     column_config={"risk": "Risk", "item_code": "Code", "item": st.column_config.TextColumn("Item", width="large"),
+                                    "unit": "Unit",
+                                    "stock_qty": st.column_config.NumberColumn("Stock", format="%.0f"),
+                                    "daily_req": st.column_config.NumberColumn("Use / day", format="%.1f"),
+                                    "cover": st.column_config.NumberColumn("Cover (days)", format="%.1f"),
+                                    "lead_time": st.column_config.NumberColumn("Lead time", format="%.0f"),
+                                    "gap_days": st.column_config.NumberColumn("Days short", format="%.1f"),
+                                    "runs_out": st.column_config.DateColumn("Runs out ~", format="DD-MMM"),
+                                    "need_qty": st.column_config.NumberColumn("Qty to order", format="%.0f"),
+                                    "need_value": st.column_config.NumberColumn("₹ to order", format="%.0f"),
+                                    "status": "RM_Purch status"})
+        download(v, f"sunlit_low_rm_cover_{as_of:%Y%m%d}")
+
+with tabs[4]:
     alert_table(a, 560)
     download(a, f"sunlit_alert_log_{as_of:%Y%m%d}")
     st.caption(f"Source: Google Sheet **Sunlit Alert Tracker → {SHEETS['alert_log']['tab']}** "

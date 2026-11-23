@@ -128,3 +128,31 @@ def kpis(a: pd.DataFrame, as_of: pd.Timestamp | None = None) -> dict:
         "raised_7d": int((a["raised"] > as_of - pd.Timedelta(days=7)).sum()),
         "rising": int(live["trend"].str.startswith("▲").sum()),
     }
+
+
+# ---- Low RM stock cover (shown in BI only, not logged in the tracker) -----------------------------
+def low_rm_cover(rm: pd.DataFrame, as_of: pd.Timestamp | None = None) -> pd.DataFrame:
+    """RM items whose stock cover is shorter than their purchase lead time.
+
+    cover (days) = current stock / daily RM requirement   (RM_Purch: Physical stock, else Tally stock)
+    Alert when cover < lead time — a PO raised today would arrive after the stock runs out.
+    """
+    if rm is None or rm.empty:
+        return pd.DataFrame()
+    as_of = as_of or today()
+    d = rm[(rm["daily_req"].fillna(0) > 0) & (rm["lead_time"].fillna(0) > 0)].copy()
+    d["cover"] = d["stock_qty"] / d["daily_req"]
+    d = d[d["cover"] < d["lead_time"]]
+    if d.empty:
+        return pd.DataFrame()
+    d["runs_out"] = as_of + pd.to_timedelta(d["cover"].round(), unit="D")
+    d["gap_days"] = d["lead_time"] - d["cover"]
+    # qty / value still needed to last until a new order can arrive
+    d["need_qty"] = (d["lead_time"] * d["daily_req"] - d["stock_qty"]).clip(lower=0)
+    d["need_value"] = d["need_qty"] * d["rate"]
+    d["risk"] = np.select([d["stock_qty"] <= 0, d["cover"] < d["lead_time"] / 2],
+                          ["🔴 Out of stock", "🔴 Critical"], default="🟠 Low")
+    d["owner"] = "Aneesh"
+    cols = ["risk", "item_code", "item", "unit", "stock_qty", "daily_req", "cover", "lead_time", "gap_days",
+            "runs_out", "need_qty", "need_value", "status", "owner"]
+    return d.sort_values(["cover", "need_value"], ascending=[True, False])[cols].reset_index(drop=True)
