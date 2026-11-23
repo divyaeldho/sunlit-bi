@@ -406,6 +406,19 @@ def load_purchases(rows) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def party_key(s: pd.Series) -> pd.Series:
+    """Name match key: 'ANNA ELECTRONICS AND HOME  APPLIANCES' == 'Anna Electronics and Home Appliances'."""
+    return s.astype(str).str.upper().str.replace(r"[^A-Z0-9]", "", regex=True)
+
+
+def split_dealer_purchases(pur: pd.DataFrame, customers: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Split Purchase Register lines into (real suppliers, dealers from the customer master)."""
+    from core.config import DEALERS_ALSO_SUPPLIERS
+    dealers = set(party_key(customers["dealer"])) - {""} - set(party_key(pd.Series(DEALERS_ALSO_SUPPLIERS)))
+    is_dealer = party_key(pur["supplier"]).isin(dealers)
+    return pur[~is_dealer].reset_index(drop=True), pur[is_dealer].reset_index(drop=True)
+
+
 def load_alert_log(rows) -> pd.DataFrame:
     """Sunlit Alert Tracker → Alert_Log (one row per alert, maintained by the tracker's Apps Script)."""
     d = grid_to_df(rows, SHEETS["alert_log"]["header_hint"])
@@ -508,8 +521,14 @@ def load_all(secrets=None) -> DataBundle:
     # FG: physical stock (FG_Stock) + Tally sales history (Sale_in-Days)
     if bundle.has("fg_stock"):
         bundle.frames["fg_stock"] = combine_fg(bundle.get("fg_stock"), bundle.get("fg_sales"))
+    # Purchase Register: drop dealers (our customers). Their "purchases" are returns / buy-backs entered as
+    # purchase vouchers, not raw-material buying, and would distort supplier spend & price comparison.
+    p, c = bundle.get("purchases"), bundle.get("customers")
+    if not p.empty and not c.empty:
+        p, dealer_rows = split_dealer_purchases(p, c)
+        bundle.frames["purchases"], bundle.frames["purchases_dealers"] = p, dealer_rows
     # attach executive to sales
-    s, c = bundle.get("sales"), bundle.get("customers")
+    s = bundle.get("sales")
     if not s.empty:
         if not c.empty:
             s = s.merge(c[["dealer_code", "executive"]], left_on="cust_code", right_on="dealer_code", how="left").drop(columns="dealer_code")

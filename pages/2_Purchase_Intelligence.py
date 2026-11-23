@@ -30,6 +30,15 @@ with tabs[0]:
             "3. Press **🔄 Refresh data** in the sidebar.\n\n"
             "Meanwhile the other two tabs work from RM stock data and Tally cost rates.")
     else:
+        dl = b.get("purchases_dealers")
+        if not dl.empty:
+            st.caption(f"Dealers excluded: {dl['supplier'].nunique()} dealers from the customer master appear in the Purchase "
+                       f"Register ({len(dl)} lines, {inr(dl['amount'].sum())}) — returns / buy-backs entered as purchases. "
+                       "They are left out of supplier spend and price comparison.")
+            with st.expander("Show excluded dealer lines"):
+                st.dataframe(dl.groupby("supplier")["amount"].agg(lines="count", amount="sum").sort_values("amount", ascending=False),
+                             use_container_width=True,
+                             column_config={"amount": st.column_config.NumberColumn("₹", format="%.0f")})
         l90, p90 = window(pur, as_of, 90), window(pur, as_of, 90, 90)
         c = st.columns(4)
         c[0].metric("Purchases — last 90 days", inr(l90["amount"].sum()), delta_str(pct(l90["amount"].sum(), p90["amount"].sum())))

@@ -162,3 +162,7 @@ ROLES = {
     "management": None,
     "finance":    ["finance", "cashflow", "receivables"],
 }
+
+# Parties that are in the dealer master but ALSO genuine RM suppliers — keep them in supplier spend.
+# (Other dealers in the Purchase Register are returns / buy-backs and are excluded.)
+DEALERS_ALSO_SUPPLIERS = ["DYMAT LED LIGHTINGS"]   # aluminium profiles
