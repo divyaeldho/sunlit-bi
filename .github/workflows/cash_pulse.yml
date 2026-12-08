@@ -1,0 +1,33 @@
+# Freezes the Monday Cash Pulse into the 'Cash_Pulse_Weekly' tab.
+# Monday 13:30 IST (08:00 UTC) — after the morning Tally upload and the 12:00 cash flow run.
+# Copy to .github/workflows/ (like management_brief.yml). Uses the same GOOGLE_SERVICE_ACCOUNT_JSON secret;
+# that service account must be EDITOR on the "Daily report on cash flow" sheet.
+name: Sunlit cash pulse freeze
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Freeze every completed week not yet frozen (yes/no)"
+        default: "no"
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Freeze last week's pulse
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ "${{ github.event.inputs.backfill }}" = "yes" ]; then
+            python pulse_job.py --backfill
+          else
+            python pulse_job.py
+          fi

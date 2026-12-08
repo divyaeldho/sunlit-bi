@@ -86,11 +86,15 @@ CASHFLOW = {
     "max_tabs": 200,          # read only the latest N daily tabs (all in one API call)
 }
 
-# Company monthly target — Net Operating Cash Flow (cash in − cash out, excluding approved non-operating items)
-#   Change "month" each month (and "target" if management revises it).
-CASH_TARGET = {
-    "month": "2026-11",
-    "target": 1500000,
+# Monday Cash Pulse + monthly roll-up (core/cashpulse.py, pulse_job.py)
+#   Sunlit month = 26th to 25th. Weeks = Monday to Saturday.
+#   targets: (first Sunlit-month start it applies from, ₹ monthly net operating cash flow target).
+#   The month tracker on the Cash Flow / Finance pages uses these too — the current month is picked automatically.
+CASH_PULSE = {
+    "month_start_day": 26,
+    "targets": [("2000-01-01", 500000), ("2026-10-26", 1500000)],
+    "od_util_alert_pct": 80,          # flag an OD account used above this %
+    "freeze_tab": "Cash_Pulse_Weekly",  # written by pulse_job.py in the "Daily report on cash flow" sheet
 }
 
 # Minutes to cache sheet data before re-reading Google Sheets

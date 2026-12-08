@@ -12,7 +12,7 @@ import streamlit as st
 
 from core.analytics import inr, window
 from core.cashflow import month_tracker
-from core.config import CASH_TARGET as CI, PAGES, THRESHOLDS as T
+from core.config import PAGES, THRESHOLDS as T
 from core.ui import (MUTED, SERIES, STATUS, alert_cards, download, get_data, hbar, money_axis,
                      page_setup, show, sidebar)
 
@@ -36,7 +36,7 @@ else:
     day = last["date"]
     if (b.as_of - day).days > T["cash_report_stale_days"]:
         st.warning(f"Cash flow report last updated **{day:%d %b}** — {(b.as_of - day).days} days behind sales data.")
-    mt = month_tracker(cf, CI)
+    mt = month_tracker(cf)
     c = st.columns(4)
     prev = cf.iloc[-2]["close_total"] if len(cf) > 1 else np.nan
     c[0].metric("Available funds", inr(last["close_total"]),
@@ -49,7 +49,7 @@ else:
     c[2].metric("Expected collections — next 14 days", inr(last["recv_14d"]))
     if mt is not None:
         c[3].metric("Net operating cash flow (MTD)", inr(mt["mtd"]),
-                    f"{mt['pct']:.0f}% of {inr(CI['target'])} target", delta_color="off", delta_arrow="off")
+                    f"{mt['pct']:.0f}% of {inr(mt['target'])} target", delta_color="off", delta_arrow="off")
 
 # ==== 2. Receivables =====================================================================
 st.subheader("💰 Receivables")
@@ -77,13 +77,13 @@ with left:
     if mt is not None:
         dd_ = mt["days"]
         fig = go.Figure()
-        fig.add_scatter(x=[mt["month"], mt["month_end"]], y=[0, CI["target"]], mode="lines", name="Even pace",
+        fig.add_scatter(x=[mt["month"], mt["month_end"]], y=[0, mt["target"]], mode="lines", name="Even pace",
                         line=dict(color=MUTED, dash="dash"), hoverinfo="skip")
         fig.add_bar(x=dd_["date"], y=dd_["net_op"], name="Daily net", marker_color=SERIES[0], opacity=0.55,
                     hovertemplate="%{x|%a %d %b} net: ₹%{y:,.0f}<extra></extra>")
         fig.add_scatter(x=dd_["date"], y=dd_["cum_net"], mode="lines+markers", name="Cumulative", marker_size=7,
                         line_color=SERIES[2], hovertemplate="%{x|%d %b} MTD: ₹%{y:,.0f}<extra></extra>")
-        fig.update_layout(title=f"{pd.Timestamp(CI['month'] + '-01'):%B}: net operating cash flow vs {inr(CI['target'])} target")
+        fig.update_layout(title=f"{mt['label']} month (26th–25th): net operating cash flow vs {inr(mt['target'])} target")
         fig.update_xaxes(range=[mt["month"] - pd.Timedelta(days=1), mt["month_end"] + pd.Timedelta(days=1)], tickformat="%d %b")
         show(money_axis(fig), 340)
     elif not col.empty:

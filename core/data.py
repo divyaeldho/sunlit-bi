@@ -21,7 +21,8 @@ import numpy as np
 import pandas as pd
 
 from core.cashflow import build_frames, parse_dump, read_workbook
-from core.config import CASHFLOW, SHEETS
+from core.cashpulse import parse_frozen
+from core.config import CASH_PULSE, CASHFLOW, SHEETS
 
 # ---------------------------------------------------------------------------
 # Raw readers
@@ -90,6 +91,21 @@ class SheetReader:
         if sid not in self._books:
             self._books[sid] = self._gc.open_by_key(sid)
         return read_workbook(self._books[sid], CASHFLOW.get("max_tabs", 200))
+
+    def cash_pulse_frozen(self) -> list[list[str]]:
+        """Frozen Monday pulses (written by pulse_job.py). Empty if the tab does not exist yet."""
+        if self.local_dir:
+            path = os.path.join(self.local_dir, "cash_pulse.csv")
+            return pd.read_csv(path, header=None, dtype=str, keep_default_na=False).values.tolist() \
+                if os.path.exists(path) else []
+        sid = CASHFLOW["sheet_id"]
+        if sid not in self._books:
+            self._books[sid] = self._gc.open_by_key(sid)
+        import gspread
+        try:
+            return self._books[sid].worksheet(CASH_PULSE["freeze_tab"]).get_all_values()
+        except gspread.WorksheetNotFound:
+            return []
 
 
 # ---------------------------------------------------------------------------
@@ -511,13 +527,19 @@ def load_all(secrets=None) -> DataBundle:
         if cf.empty:
             raise ValueError("No daily tabs (dd.mm) could be read")
         bundle.frames["cash_exclusions"] = cf.attrs.pop("exclusions", pd.DataFrame())
+        bundle.frames["cash_parties"] = cf.attrs.pop("parties", pd.DataFrame())
         bundle.frames["cashflow"], bundle.frames["cash_collectors"] = cf, cc
         bundle.health.append({"source": "cashflow", "sheet_tab": "daily tabs (dd.mm)", "rows": len(cf), "status": "OK",
                               "detail": f"{cf['date'].min():%d-%b} to {cf['date'].max():%d-%b-%Y}"})
     except Exception as e:
         bundle.frames["cashflow"] = bundle.frames["cash_collectors"] = bundle.frames["cash_exclusions"] = pd.DataFrame()
+        bundle.frames["cash_parties"] = pd.DataFrame()
         bundle.health.append({"source": "cashflow", "sheet_tab": "daily tabs (dd.mm)", "rows": 0,
                               "status": "Not set up (optional)" if reader.test_mode else "ERROR", "detail": str(e)[:200]})
+    try:
+        bundle.frames["cash_pulse_frozen"] = parse_frozen(reader.cash_pulse_frozen())
+    except Exception:                                    # optional — the page falls back to live figures
+        bundle.frames["cash_pulse_frozen"] = parse_frozen([])
     # FG: physical stock (FG_Stock) + Tally sales history (Sale_in-Days)
     if bundle.has("fg_stock"):
         bundle.frames["fg_stock"] = combine_fg(bundle.get("fg_stock"), bundle.get("fg_sales"))

@@ -185,7 +185,44 @@ def parse_day(title: str, rows: list[list[str]], fallback_year: int | None = Non
             coll[lab.title()] = 0.0 if np.isnan(v) else v
     rec.setdefault("recv_14d", sum(coll.values()) if coll else np.nan)
     rec["_collectors"] = coll
+
+    # Auto-report extras (tabs from 26.10.2026 on; older manual tabs leave these blank)
+    rec["books_pending"] = _find(rows[:8], r"^check:.*not uploaded") is not None
+    note = _find(rows[:6], r"books up to")
+    rec["books_note"] = str(_cell(rows, *note)).strip() if note else ""
+    for k in ("od_fed_used", "od_fed_limit", "od_hdfc_used", "od_hdfc_limit"):
+        rec[k] = np.nan
+    hit = _find(rows, r"^6\.\s*od utilisation")
+    if hit:
+        r0, c0 = hit
+        for r in range(r0 + 1, min(r0 + 6, len(rows))):
+            lab = _norm(_cell(rows, r, c0))
+            key = "fed" if lab.startswith("federal") else "hdfc" if lab.startswith("hdfc") else None
+            if key:
+                rec[f"od_{key}_used"] = _num(_cell(rows, r, c0 + 1))
+                rec[f"od_{key}_limit"] = _num(_cell(rows, r, c0 + 2))
+    rec["_parties"] = _party_lines(rows, r"^receipts today$", "In") + _party_lines(rows, r"^payments made today$", "Out")
     return rec
+
+
+def _party_lines(rows, header_pat, side) -> list[dict]:
+    """'Party | Amount | Account' lines of a receipts / payments list, up to its 'Total ...' line."""
+    hit = _find(rows, header_pat)
+    out = []
+    if not hit:
+        return out
+    r0, c0 = hit
+    for r in range(r0 + 1, min(r0 + 200, len(rows))):
+        lab = str(_cell(rows, r, c0)).strip()
+        n = _norm(lab)
+        if n.startswith("total") or (not lab and out):
+            break
+        if not lab or n in ("party", "none"):
+            continue
+        amt = _num(_cell(rows, r, c0 + 1))
+        if not np.isnan(amt) and amt:
+            out.append({"side": side, "party": lab, "amount": amt, "account": str(_cell(rows, r, c0 + 2)).strip()})
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -214,10 +251,12 @@ def parse_exclusions(rows: list[list[str]]) -> pd.DataFrame:
 
 def build_frames(tabs: dict[str, list[list[str]]]) -> tuple[pd.DataFrame, pd.DataFrame]:
     d, c = _build_days(tabs)
+    parties = d.attrs.get("parties", pd.DataFrame())
     excl = parse_exclusions(tabs.get(EXCL_TAB, []))
     if not d.empty:
         d = apply_exclusions(d, excl)
     d.attrs["exclusions"] = excl
+    d.attrs["parties"] = parties
     return d, c
 
 
@@ -248,7 +287,10 @@ def _build_days(tabs: dict[str, list[list[str]]]) -> tuple[pd.DataFrame, pd.Data
 
     coll_rows = [{"date": r["date"], "collector": k, "expected_14d": v}
                  for r in recs for k, v in r.pop("_collectors").items()]
+    party_rows = [{"date": r["date"], "tab": r["tab"], **p} for r in recs for p in r.pop("_parties")]
     d = pd.DataFrame(recs).sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
+    parties = pd.DataFrame(party_rows, columns=["date", "tab", "side", "party", "amount", "account"])
+    d.attrs["parties"] = parties[parties["tab"].isin(set(d["tab"]))].reset_index(drop=True)
 
     # Fill totals that were left blank
     for side in ("open", "close"):
@@ -349,11 +391,39 @@ def working_days(start: pd.Timestamp, end: pd.Timestamp) -> int:
     return int((days.dayofweek < 6).sum())
 
 
-def month_tracker(d: pd.DataFrame, cfg: dict) -> dict | None:
-    """Progress of the month in cfg['month'] ('YYYY-MM') towards cfg['target']."""
-    m0 = pd.Timestamp(cfg["month"] + "-01")
-    m1 = m0 + pd.offsets.MonthEnd(0)
-    mm = d[(d["date"] >= m0) & (d["date"] <= m1) & d["has_actual"]].copy()
+def sunlit_month(dt, start_day: int | None = None) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """Sunlit month around a date: (26th of the previous month, 25th)."""
+    from core.config import CASH_PULSE
+    start_day = start_day or CASH_PULSE["month_start_day"]
+    dt = pd.Timestamp(dt).normalize()
+    m0 = dt.replace(day=1)
+    s = m0.replace(day=start_day) if dt.day >= start_day else (m0 - pd.DateOffset(months=1)).replace(day=start_day)
+    return s, (s + pd.DateOffset(months=1)) - pd.Timedelta(days=1)
+
+
+def month_label(s: pd.Timestamp, e: pd.Timestamp) -> str:
+    """Named after the month it ends in: 26 Nov – 25 Dec = 'Dec 2026'."""
+    return f"{e:%b %Y}"
+
+
+def target_for(month_start) -> float:
+    """Monthly net operating cash flow target in force for the Sunlit month starting `month_start`."""
+    from core.config import CASH_PULSE
+    t = CASH_PULSE["targets"][0][1]
+    for since, amt in CASH_PULSE["targets"]:
+        if pd.Timestamp(month_start) >= pd.Timestamp(since):
+            t = amt
+    return float(t)
+
+
+def month_tracker(d: pd.DataFrame, as_of=None) -> dict | None:
+    """Progress of the current Sunlit month (26th–25th) towards its target."""
+    act = d[d["has_actual"]] if not d.empty else d
+    if act.empty:
+        return None
+    m0, m1 = sunlit_month(as_of or act["date"].max())
+    target = target_for(m0)
+    mm = act[(act["date"] >= m0) & (act["date"] <= m1)].copy()
     if mm.empty:
         return None
     last = mm["date"].max()
@@ -363,19 +433,19 @@ def month_tracker(d: pd.DataFrame, cfg: dict) -> dict | None:
     left = working_days(last + pd.Timedelta(days=1), m1)
     total = done + left
     run_rate = mtd / done * total if done else np.nan
-    need = cfg["target"] - mtd
-    # what the same month-end window paid out last month (salary, statutory, OD interest ...)
-    p0 = m0 - pd.DateOffset(months=1)
-    prev = d[(d["date"] >= p0 + pd.Timedelta(days=24)) & (d["date"] < m0)]
+    need = target - mtd
+    # what the rest of the month paid out last time (same days, one month earlier)
+    prev = d[(d["date"] > last - pd.DateOffset(months=1)) & (d["date"] < m0)]
     return {
-        "month": m0, "month_end": m1, "last_day": last, "days": mm,
+        "month": m0, "month_end": m1, "label": month_label(m0, m1), "target": target,
+        "last_day": last, "days": mm,
         "mtd": mtd, "inflow": float(mm["inflow_op"].sum()), "outflow": float(mm["outflow_op"].sum()),
         "excluded_in": float(mm["excl_in"].sum()), "excluded_out": float(mm["excl_out"].sum()),
         "pending_in": float(mm["pending_in"].sum()), "pending_out": float(mm["pending_out"].sum()),
-        "pct": mtd / cfg["target"] * 100,
+        "pct": mtd / target * 100,
         "done_days": done, "left_days": left, "need": need,
         "need_per_day": need / left if left else np.nan,
         "run_rate": run_rate,
-        "prev_month_end_out": float(prev["outflow_act"].sum()) if not prev.empty else np.nan,
-        "prev_month_end_net": float((prev["inflow_act"] - prev["outflow_act"]).sum()) if not prev.empty else np.nan,
+        "prev_rest_out": float(prev["outflow_act"].sum()) if not prev.empty else np.nan,
+        "prev_rest_net": float((prev["inflow_act"] - prev["outflow_act"]).sum()) if not prev.empty else np.nan,
     }
