@@ -21,6 +21,11 @@ for h in b.health:
     if h["source"] in ("sales_all", "sales_all_old", "health_inputs", "health_groups", "outstanding", "cashflow"):
         print(f"{h['source']:15} {h['status']:8} rows={h['rows']} {h['detail']}")
 sales, cf = b.get("sales_all"), b.get("cashflow")
+cp = b.get("cash_parties")
+print(f"cash_parties: {len(cp)} lines" + (f", {cp['date'].min():%d-%b} to {cp['date'].max():%d-%b}" if not cp.empty else ""))
+if not cp.empty:
+    sal = cp[cp["party"].str.contains("salar|remun|pf|esi", case=False, na=False)]
+    print(sal.groupby(["party", "side"])["amount"].agg(["count", "sum"]).head(15).to_string())
 if sales.empty:
     sys.exit("No all-sales data — share Tally Uploads (Order Management) with the service account.")
 print(f"sales: {sales['date'].min():%d-%b-%Y} to {sales['date'].max():%d-%b-%Y}, {len(sales)} lines")
