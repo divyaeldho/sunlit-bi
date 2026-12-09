@@ -1,0 +1,26 @@
+# Run one of the read-only helper scripts in tools/ by hand (Actions → Sunlit tool run).
+name: Sunlit tool run
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script in tools/ (e.g. salary_from_books.py)"
+        required: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Run
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          SCRIPT: ${{ github.event.inputs.script }}
+        run: |
+          case "$SCRIPT" in *[!A-Za-z0-9_.-]*) echo "bad name"; exit 1;; esac
+          python "tools/$SCRIPT"
