@@ -23,7 +23,7 @@ for tab in BOOKS:
     d = grid_to_df(book.worksheet(tab).get_all_values(), "Particulars")
     f = pd.DataFrame({"date": to_date(d[pick(d, "Date")]), "party": d[pick(d, "Particulars")].astype(str),
                       "vtype": d[pick(d, "Vch Type")].astype(str),
-                      "dep": to_num(d[pick(d, "Deposit")]).fillna(0), "wd": to_num(d[pick(d, "Withdrawal")]).fillna(0)})
+                      "dep": to_num(d[pick(d, "Deposit", "Debit")]).fillna(0), "wd": to_num(d[pick(d, "Withdrawal", "Credit")]).fillna(0)})
     f = f.dropna(subset=["date"])
     f = f[f["party"].str.contains(pat) & ~f["vtype"].str.contains("contra", case=False)]
     f["book"] = tab
