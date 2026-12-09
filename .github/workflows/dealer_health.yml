@@ -1,0 +1,35 @@
+# Weekly At-Risk dealer list — Monday 13:45 IST (08:15 UTC). Writes the "Dealer Health – Sunlit" sheet and,
+# if SMTP_USER / SMTP_APP_PASSWORD / DEALER_HEALTH_TO secrets are set, emails Subhin and Robin sir.
+name: Sunlit dealer health weekly
+
+on:
+  schedule:
+    - cron: "15 8 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print only (yes/no)"
+        default: "no"
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Score dealers, write sheet, email
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          DEALER_HEALTH_TO: ${{ secrets.DEALER_HEALTH_TO }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "yes" ]; then
+            python dealer_health_job.py --dry-run
+          else
+            python dealer_health_job.py
+          fi

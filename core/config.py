@@ -137,6 +137,25 @@ HEALTH = {
     "service_business": False,            # Team cost %: general business thresholds (30 / 45)
 }
 
+# Dealer Health & Risk Score (BI Phase 3) — core/dealer_health.py, dealer_health_job.py
+#   rules: (score-25 value, score-0 value) for each part; straight line between.
+DEALER_HEALTH = {
+    "active_days": 365,           # active = ordered within this many days ...
+    "min_sales_12m": 25000,       # ... and billed at least this much in 12 months (₹, before GST)
+    "gst_factor": 1.18,           # bills in the sales data are before GST; outstanding includes GST
+    "min_gap_days": 7,            # usual reorder gap never taken below this
+    "rules": {
+        "recency": (1.0, 3.0),    # days since last order ÷ usual gap: on time = 25, 3x late = 0
+        "trend":   (0, -50),      # last 3 months vs previous 3 (%): flat or up = 25, -50% = 0
+        "overdue": (0, 50),       # % of outstanding above 60 days: 0% = 25, 50%+ = 0
+        "delay":   (30, 90),      # amount-weighted age of unpaid bills (days): 30 = 25, 90+ = 0
+    },
+    "healthy_min": 70,
+    "watch_min": 45,
+    "at_risk_above60": 100000,    # ₹ above 60 days at or over this = At Risk whatever the score
+    "weekly_sheet_id": "1ui5OlkepJxdC5sH1Qd_w3p-KOYHd3-XpfoAmFCRFl0A",   # "Dealer Health – Sunlit" sheet (Weekly_AtRisk tab), written by dealer_health_job.py
+}
+
 # Minutes to cache sheet data before re-reading Google Sheets
 CACHE_MINUTES = 30
 
@@ -198,6 +217,7 @@ PAGES = {
     "cashflow":    ("pages/6_Cash_Flow_Monitor.py",          "Cash Flow Monitor",        "💵"),
     "actions":     ("pages/8_Action_Loop.py",                "Alert Action Loop",        "✅"),
     "health":      ("pages/9_Monthly_Health_Audit.py",       "Monthly Health Audit",     "🩺"),
+    "dealer_health": ("pages/10_Dealer_Health.py",           "Dealer Health",            "🩹"),
 }
 
 # Which pages each role may open (first one = landing page). None = every page.
