@@ -466,6 +466,40 @@ def load_alert_log(rows) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def load_sales_all(rows) -> pd.DataFrame:
+    """All Tally sales lines (Tally Uploads) — voucher, date, party, amount only."""
+    d = grid_to_df(rows, "Voucher Number")
+    out = pd.DataFrame({
+        "voucher": d[pick(d, "Voucher Number")].str.strip(),
+        "date": to_date(d[pick(d, "Sale Date", "Date")]),
+        "vtype": d[pick(d, "Voucher Type")].str.strip(),
+        "party": clean_party(d[pick(d, "Party Name")]),
+        "amount": to_num(d[pick(d, "Amount")]),
+    })
+    return out.dropna(subset=["date", "amount"]).reset_index(drop=True)
+
+
+def load_health_inputs(rows) -> pd.DataFrame:
+    d = grid_to_df(rows, SHEETS["health_inputs"]["header_hint"])
+    cols = {"Month (26th–25th)": "month", "Net profit": "profit", "Salary + benefits": "team_cost",
+            "Staff count": "staff", "Total debt": "debt", "Fixed deposits": "fd",
+            "Project & other receivables": "other_recv", "Owner replacement cost": "owner_cost",
+            "Owner drawings": "drawings", "Away score": "away", "Owner hours": "owner_hours"}
+    out = pd.DataFrame({"month": d.iloc[:, 0].astype(str).str.strip()})
+    for prefix, k in list(cols.items())[1:]:
+        c = next((c for c in d.columns if c.lower().startswith(prefix.lower())), None)
+        out[k] = to_num(d[c]) if c else np.nan
+    out["month_end"] = pd.to_datetime("25 " + out["month"], format="%d %b %Y", errors="coerce")
+    return out.dropna(subset=["month_end"]).reset_index(drop=True)
+
+
+def load_health_groups(rows) -> pd.DataFrame:
+    d = grid_to_df(rows, SHEETS["health_groups"]["header_hint"])
+    out = pd.DataFrame({"contains": d.iloc[:, 0].astype(str).str.strip().str.upper(),
+                        "group": d.iloc[:, 1].astype(str).str.strip()})
+    return out[(out["contains"] != "") & (out["group"] != "")].reset_index(drop=True)
+
+
 LOADERS = {
     "sales": load_sales,
     "customers": load_customers,
@@ -477,6 +511,10 @@ LOADERS = {
     "outstanding": load_outstanding,
     "collections": load_collections,
     "alert_log": load_alert_log,
+    "sales_all_old": load_sales_all,
+    "sales_all": load_sales_all,
+    "health_inputs": load_health_inputs,
+    "health_groups": load_health_groups,
 }
 
 
@@ -540,6 +578,13 @@ def load_all(secrets=None) -> DataBundle:
         bundle.frames["cash_pulse_frozen"] = parse_frozen(reader.cash_pulse_frozen())
     except Exception:                                    # optional — the page falls back to live figures
         bundle.frames["cash_pulse_frozen"] = parse_frozen([])
+    # All Tally sales: FY 2024-25 tab + current tab, one frame (old tab only for dates before the current tab starts)
+    old, cur = bundle.get("sales_all_old"), bundle.get("sales_all")
+    if not old.empty:
+        if not cur.empty:
+            old = old[old["date"] < cur["date"].min()]
+        bundle.frames["sales_all"] = pd.concat([old, cur], ignore_index=True)
+    bundle.frames.pop("sales_all_old", None)
     # FG: physical stock (FG_Stock) + Tally sales history (Sale_in-Days)
     if bundle.has("fg_stock"):
         bundle.frames["fg_stock"] = combine_fg(bundle.get("fg_stock"), bundle.get("fg_sales"))

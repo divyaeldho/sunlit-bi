@@ -1,0 +1,23 @@
+# Prints the Monthly Health Audit (12 Key Numbers) for the latest completed month — run by hand from Actions.
+name: Sunlit health audit check
+
+on:
+  workflow_dispatch:
+    inputs:
+      month_end:
+        description: "Month-end date (25th), e.g. 2026-11-25 — blank = latest"
+        default: ""
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Health audit
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: python tools/health_report.py ${{ github.event.inputs.month_end }}

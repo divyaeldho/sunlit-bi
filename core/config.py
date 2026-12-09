@@ -66,6 +66,34 @@ SHEETS = {
         "tab": "Combined",
         "header_hint": "Dealer Code",
     },
+    # Monthly Health Audit — ALL Tally sales (dealers, projects, service), "Tally Uploads (Order Management)".
+    #   FY 2024-25 is in the "Copy of ..." tab, FY 2025-26 onwards in "Sales_2025-26".
+    #   Share that sheet with the service account (Viewer).
+    "sales_all_old": {
+        "sheet_id": "1B9Uh7ZhzotAnMVWSgtVqce4sbVK-BeD8hE8j1LYj8WU",   # Tally Uploads (Order Management)
+        "tab": "Copy of Sales_2025-26",
+        "header_hint": "Voucher Number",
+        "optional": True,
+    },
+    "sales_all": {
+        "sheet_id": "1B9Uh7ZhzotAnMVWSgtVqce4sbVK-BeD8hE8j1LYj8WU",
+        "tab": "Sales_2025-26",
+        "header_hint": "Voucher Number",
+        "optional": True,
+    },
+    # Monthly Health Audit — numbers entered by Finance / Robin sir each month (one row per Sunlit month)
+    "health_inputs": {
+        "sheet_id": "1hBJjDO5IJQGlvP6ABahARW19XlkzmX63j6x1LZil9AQ",   # Monthly Health Audit – Sunlit
+        "tab": "Inputs",
+        "header_hint": "Month (26th–25th)",
+        "optional": True,
+    },
+    "health_groups": {
+        "sheet_id": "1hBJjDO5IJQGlvP6ABahARW19XlkzmX63j6x1LZil9AQ",
+        "tab": "Customer_Groups",
+        "header_hint": "Party name contains",
+        "optional": True,
+    },
     # Phase 2 — Alert Action Tracker (Apps Script raises alerts; owners log actions in its web form)
     #   Share this sheet with the service account (Viewer) so the BI can read it.
     "alert_log": {
@@ -95,6 +123,18 @@ CASH_PULSE = {
     "targets": [("2000-01-01", 500000), ("2026-10-26", 1500000)],
     "od_util_alert_pct": 80,          # flag an OD account used above this %
     "freeze_tab": "Cash_Pulse_Weekly",  # written by pulse_job.py in the "Daily report on cash flow" sheet
+}
+
+# Monthly Health Audit — 12 Key Numbers (King Maker 21.11.2026). Rolling 12 Sunlit months vs the 12 before.
+#   Each gauge: (green rule, amber rule) — anything else is red. See core/health.py.
+HEALTH = {
+    "green_needed": 8,                    # 8+ greens = strong business
+    "flat_band_pct": 1.0,                 # revenue growth within ±1% counts as "unchanged" (amber)
+    "opex_months": 3,                     # Cash months: average operating outflow of the last N months
+    "count_od_headroom_as_cash": False,   # Cash months: add unused OD limit to cash? (lecture: no)
+    "default_staff": 44,                  # used until Staff count is entered on the Inputs tab
+    "exclude_parties": ["COUNTER SALE", "CASH", "SERVICE CHARGES"],   # not real customers (concentration / repeat)
+    "service_business": False,            # Team cost %: general business thresholds (30 / 45)
 }
 
 # Minutes to cache sheet data before re-reading Google Sheets
@@ -157,6 +197,7 @@ PAGES = {
     "alerts":      ("pages/5_Alerts_and_AI_Brief.py",        "Alerts & AI Brief",        "🧠"),
     "cashflow":    ("pages/6_Cash_Flow_Monitor.py",          "Cash Flow Monitor",        "💵"),
     "actions":     ("pages/8_Action_Loop.py",                "Alert Action Loop",        "✅"),
+    "health":      ("pages/9_Monthly_Health_Audit.py",       "Monthly Health Audit",     "🩺"),
 }
 
 # Which pages each role may open (first one = landing page). None = every page.
