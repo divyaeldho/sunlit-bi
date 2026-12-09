@@ -77,7 +77,7 @@ t1, t2, t3 = st.tabs(["Last 6 months", "Biggest customers", "How each number is 
 with t1:
     idx = months.index(pick)
     hist = history(list(reversed(months[idx: idx + 6])), **kw)
-    st.dataframe(hist, use_container_width=True)
+    st.dataframe(hist, use_container_width=True, height=38 + 35 * len(hist))
 with t2:
     tc = a["top_customers"].reset_index()
     tc.columns = ["Customer", "Sales ₹"]

@@ -188,22 +188,23 @@ def audit(m_end, sales: pd.DataFrame, inputs: pd.DataFrame, outstanding: pd.Data
             cash_note = (f"{_l(cash)} cash & bank{' + FDs' if pd.notna(fd) and fd else ''} on {last['date']:%d %b} "
                          f"÷ {_l(opex)} average monthly operating outflow (last {len(cm)} months)")
     g.append(_g("cash_months", "Cash", "Cash months", cash_m,
-                f"{cash_m:.1f} months" if pd.notna(cash_m) else "—", _hi(cash_m, 3, 1),
+                (f"{cash_m:.2f} months" if cash_m < 1 else f"{cash_m:.1f} months") if pd.notna(cash_m) else "—", _hi(cash_m, 3, 1),
                 "Green: above 3 months · Amber: 1–3 · Red: below 1",
                 "Daily cash flow report (+ FDs from Inputs)", cash_note))
 
     dealer_os = float(outstanding["amount"].clip(lower=0).sum()) if outstanding is not None and not outstanding.empty else np.nan
     other = inp_val(cur, "other_recv")
     recv = (0 if pd.isna(dealer_os) else dealer_os) + (0 if pd.isna(other) else float(other))
-    recv_m = recv / avg_rev if recv and avg_rev else np.nan
     latest_month = (pd.Timestamp(today or pd.Timestamp.today()).normalize() - m_end).days <= 40
+    # dealer outstanding is only known for today, so past months are not rated
+    recv_m = recv / avg_rev if recv and avg_rev and latest_month else np.nan
     g.append(_g("recv_months", "Cash", "Receivables months", recv_m,
                 f"{recv_m:.1f} months" if pd.notna(recv_m) else "—", _lo(recv_m, 1, 2),
                 "Green: below 1 month · Amber: 1–2 · Red: above 2",
                 "Dealer outstanding (Tally) + Inputs: project & other receivables",
-                f"{_l(recv)} receivable ÷ {_l(avg_rev)} average monthly sales"
-                + ("" if pd.notna(other) else " · project receivables not entered")
-                + ("" if latest_month else " · dealer outstanding is today's figure")))
+                (f"{_l(recv)} receivable ÷ {_l(avg_rev)} average monthly sales"
+                 + ("" if pd.notna(other) else " · project receivables not entered")) if latest_month
+                else "Only rated for the latest month (dealer outstanding has no history)"))
 
     debt = inp_val(cur, "debt")
     avg_profit = profit_sum / n_pr if n_pr else np.nan
@@ -294,4 +295,6 @@ def history(months: list, **kw) -> pd.DataFrame:
         a = audit(m, **kw)
         cols[a["label"]] = a["gauges"].set_index("name")["status"].map(ICON)
         cols[a["label"]]["Greens"] = f"{a['greens']} / 12"
-    return pd.DataFrame(cols)
+    out = pd.DataFrame(cols)
+    out.index.name = "Number"
+    return out
