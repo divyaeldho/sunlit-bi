@@ -143,7 +143,7 @@ HEALTH = {
     "exclude_parties": ["COUNTER SALE", "CASH", "SERVICE CHARGES"],   # not real customers (concentration / repeat)
     "service_business": False,            # Team cost %: general business thresholds (30 / 45)
     # Team cost % when Salary + benefits is not entered: payments in the daily cash flow report to parties matching this
-    "team_cost_parties": r"salary|remuneration|\bepf\b|\bpf\b|provident|\besi\b|bonus|gratuity",
+    "team_cost_parties": r"salary(?!\s*advance)|remuneration|\bepf\b|\bpf\b|provident|\besi\b|bonus|gratuity",
 }
 
 # Dealer Health & Risk Score (BI Phase 3) — core/dealer_health.py, dealer_health_job.py
