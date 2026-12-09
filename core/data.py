@@ -479,6 +479,17 @@ def load_sales_all(rows) -> pd.DataFrame:
     return out.dropna(subset=["date", "amount"]).reset_index(drop=True)
 
 
+def load_os_project(rows) -> pd.DataFrame:
+    """Tally group summary → one row: Grand Total debit - credit (project & industry receivables)."""
+    for r in rows:
+        if r and str(r[0]).strip().lower() == "grand total":
+            dr = to_num(pd.Series([r[1] if len(r) > 1 else ""])).fillna(0).iloc[0]
+            cr = to_num(pd.Series([r[2] if len(r) > 2 else ""])).fillna(0).iloc[0]
+            period = next((str(x[1]) for x in rows[:14] if x and str(x[0]).strip().lower() == "particulars" and len(x) > 1), "")
+            return pd.DataFrame([{"receivable": float(dr - cr), "period": period}])
+    raise ValueError("'Grand Total' row not found")
+
+
 def load_health_inputs(rows) -> pd.DataFrame:
     d = grid_to_df(rows, SHEETS["health_inputs"]["header_hint"])
     cols = {"Month (26th–25th)": "month", "Net profit": "profit", "Salary + benefits": "team_cost",
@@ -513,6 +524,7 @@ LOADERS = {
     "alert_log": load_alert_log,
     "sales_all_old": load_sales_all,
     "sales_all": load_sales_all,
+    "os_project": load_os_project,
     "health_inputs": load_health_inputs,
     "health_groups": load_health_groups,
 }

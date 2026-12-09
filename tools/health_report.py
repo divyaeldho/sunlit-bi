@@ -26,7 +26,8 @@ if sales.empty:
 print(f"sales: {sales['date'].min():%d-%b-%Y} to {sales['date'].max():%d-%b-%Y}, {len(sales)} lines")
 m = pd.Timestamp(sys.argv[1]) if len(sys.argv) > 1 else completed_months(sales)[0]
 a = audit(m, sales=sales, inputs=b.get("health_inputs"), outstanding=b.get("outstanding"),
-          cash_monthly=monthly_rollup(cf) if not cf.empty else pd.DataFrame(), cashflow=cf, groups=b.get("health_groups"))
+          cash_monthly=monthly_rollup(cf) if not cf.empty else pd.DataFrame(), cashflow=cf, groups=b.get("health_groups"),
+          os_project=b.get("os_project"), cash_parties=b.get("cash_parties"))
 print(f"\n{a['label']}: window {a['window'][0]:%d-%b-%Y}..{a['window'][1]:%d-%b-%Y}  greens {a['greens']}/12  rated {a['rated']}")
 for _, r in a["gauges"].iterrows():
     print(f"{ICON[r['status']]} {r['group']:6} {r['name']:28} {r['display']:>14}  {r['note']}")

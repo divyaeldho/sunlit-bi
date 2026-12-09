@@ -110,9 +110,21 @@ def _real_customer(sales: pd.DataFrame) -> pd.Series:
     return ~up.isin(excl)
 
 
+def team_cost_from_cash(parties: pd.DataFrame) -> pd.DataFrame:
+    """Salary / PF / ESI / remuneration paid per Sunlit month, from the daily cash flow report's party lines."""
+    if parties is None or parties.empty:
+        return pd.DataFrame(columns=["month_end", "paid"])
+    p = parties[parties["party"].str.contains(H["team_cost_parties"], case=False, regex=True, na=False)]
+    if p.empty:
+        return pd.DataFrame(columns=["month_end", "paid"])
+    signed = np.where(p["side"] == "Out", p["amount"], -p["amount"])
+    out = pd.DataFrame({"month_end": p["date"].map(month_end_of), "paid": signed})
+    return out.groupby("month_end", as_index=False)["paid"].sum()
+
+
 def audit(m_end, sales: pd.DataFrame, inputs: pd.DataFrame, outstanding: pd.DataFrame,
           cash_monthly: pd.DataFrame, cashflow: pd.DataFrame, groups: pd.DataFrame | None = None,
-          today=None) -> dict:
+          today=None, os_project: pd.DataFrame | None = None, cash_parties: pd.DataFrame | None = None) -> dict:
     """All 12 gauges for the Sunlit month ending m_end."""
     m_end = pd.Timestamp(m_end)
     ws, we = window(m_end)
@@ -194,6 +206,9 @@ def audit(m_end, sales: pd.DataFrame, inputs: pd.DataFrame, outstanding: pd.Data
 
     dealer_os = float(outstanding["amount"].clip(lower=0).sum()) if outstanding is not None and not outstanding.empty else np.nan
     other = inp_val(cur, "other_recv")
+    other_src = "Inputs"
+    if pd.isna(other) and os_project is not None and not os_project.empty:
+        other, other_src = float(os_project["receivable"].iloc[0]), "Tally OS Project"
     recv = (0 if pd.isna(dealer_os) else dealer_os) + (0 if pd.isna(other) else float(other))
     latest_month = (pd.Timestamp(today or pd.Timestamp.today()).normalize() - m_end).days <= 40
     # dealer outstanding is only known for today, so past months are not rated
@@ -201,9 +216,10 @@ def audit(m_end, sales: pd.DataFrame, inputs: pd.DataFrame, outstanding: pd.Data
     g.append(_g("recv_months", "Cash", "Receivables months", recv_m,
                 f"{recv_m:.1f} months" if pd.notna(recv_m) else "—", _lo(recv_m, 1, 2),
                 "Green: below 1 month · Amber: 1–2 · Red: above 2",
-                "Dealer outstanding (Tally) + Inputs: project & other receivables",
+                "Dealer outstanding + project & industry outstanding (Tally)",
                 (f"{_l(recv)} receivable ÷ {_l(avg_rev)} average monthly sales"
-                 + ("" if pd.notna(other) else " · project receivables not entered")) if latest_month
+                 + (f" (dealers {_l(dealer_os)} + projects {_l(other)} from {other_src})" if pd.notna(other)
+                    else " · project receivables not available")) if latest_month
                 else "Only rated for the latest month (dealer outstanding has no history)"))
 
     debt = inp_val(cur, "debt")
@@ -249,15 +265,25 @@ def audit(m_end, sales: pd.DataFrame, inputs: pd.DataFrame, outstanding: pd.Data
                 "" if pd.notna(away) else "Enter Away score for this month"))
 
     # ---- People -----------------------------------------------------------------------------
-    tc = iw.dropna(subset=["team_cost"]) if "team_cost" in iw else iw.iloc[0:0]
+    tc = iw.dropna(subset=["team_cost"])[["month_end", "team_cost"]] if "team_cost" in iw else pd.DataFrame(columns=["month_end", "team_cost"])
+    n_inp = len(tc)
+    auto = team_cost_from_cash(cash_parties)
+    if not auto.empty:
+        auto = auto[(auto["month_end"] >= ws) & (auto["month_end"] <= we) & ~auto["month_end"].isin(tc["month_end"])]
+        # only whole months the cash report covers
+        first_cf = cash_parties["date"].min() if cash_parties is not None and not cash_parties.empty else pd.NaT
+        auto = auto[auto["month_end"].map(lambda me: sunlit_month(me)[0] >= first_cf - pd.Timedelta(days=1))]
+        auto = auto[auto["month_end"] < month_end_of(pd.Timestamp(today or pd.Timestamp.today()))]
+        tc = pd.concat([tc, auto.rename(columns={"paid": "team_cost"})], ignore_index=True)
     rev_tc = rev_of_months(tc) if len(tc) else 0.0
     team = float(tc["team_cost"].sum()) / rev_tc * 100 if len(tc) and rev_tc else np.nan
     tg, ta = (30, 50) if H["service_business"] else (30, 45)
     g.append(_g("team_cost", "People", "Team cost %", team,
                 f"{team:.1f}%" if pd.notna(team) else "—", _lo(team, tg, ta),
                 f"Green: below {tg}% · Amber: {tg}–{ta}% · Red: above {ta}%",
-                "Inputs: Salary + benefits + Tally sales",
-                f"{len(tc)} of 12 months entered" if len(tc) else "Enter Salary + benefits on the Inputs tab"))
+                "Salary / PF / ESI paid (daily cash flow report) or Inputs, ÷ Tally sales",
+                (f"{len(tc)} of 12 months ({n_inp} entered, {len(tc) - n_inp} from cash flow payments)")
+                if len(tc) else "No salary payments found yet — enter Salary + benefits on the Inputs tab"))
 
     staff = inp_val(cur, "staff")
     staff = H["default_staff"] if pd.isna(staff) else staff

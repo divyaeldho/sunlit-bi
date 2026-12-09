@@ -26,7 +26,8 @@ if sales.empty:
 cf = b.get("cashflow")
 kw = dict(sales=sales, inputs=b.get("health_inputs"), outstanding=b.get("outstanding"),
           cash_monthly=monthly_rollup(cf) if not cf.empty else pd.DataFrame(), cashflow=cf,
-          groups=b.get("health_groups"))
+          groups=b.get("health_groups"),
+          os_project=b.get("os_project"), cash_parties=b.get("cash_parties"))
 
 months = completed_months(sales)
 pick = st.selectbox("Month", months, format_func=lambda m: f"{m:%b %Y} (26 {m - pd.DateOffset(months=1):%b} – 25 {m:%b %Y})")

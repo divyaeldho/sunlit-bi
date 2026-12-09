@@ -81,6 +81,13 @@ SHEETS = {
         "header_hint": "Voucher Number",
         "optional": True,
     },
+    # Monthly Health Audit — project & industry receivables (Tally group summary, "Grand Total" row)
+    "os_project": {
+        "sheet_id": "1B9Uh7ZhzotAnMVWSgtVqce4sbVK-BeD8hE8j1LYj8WU",   # Tally Uploads (Order Management)
+        "tab": "OS Project",
+        "header_hint": "Particulars",
+        "optional": True,
+    },
     # Monthly Health Audit — numbers entered by Finance / Robin sir each month (one row per Sunlit month)
     "health_inputs": {
         "sheet_id": "1hBJjDO5IJQGlvP6ABahARW19XlkzmX63j6x1LZil9AQ",   # Monthly Health Audit – Sunlit
@@ -135,6 +142,8 @@ HEALTH = {
     "default_staff": 44,                  # used until Staff count is entered on the Inputs tab
     "exclude_parties": ["COUNTER SALE", "CASH", "SERVICE CHARGES"],   # not real customers (concentration / repeat)
     "service_business": False,            # Team cost %: general business thresholds (30 / 45)
+    # Team cost % when Salary + benefits is not entered: payments in the daily cash flow report to parties matching this
+    "team_cost_parties": r"salary|remuneration|\bepf\b|\bpf\b|provident|\besi\b|bonus|gratuity",
 }
 
 # Dealer Health & Risk Score (BI Phase 3) — core/dealer_health.py, dealer_health_job.py
