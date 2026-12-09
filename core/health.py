@@ -272,8 +272,10 @@ def audit(m_end, sales: pd.DataFrame, inputs: pd.DataFrame, outstanding: pd.Data
         auto = auto[(auto["month_end"] >= ws) & (auto["month_end"] <= we) & ~auto["month_end"].isin(tc["month_end"])]
         # only whole months the cash report covers
         first_cf = cash_parties["date"].min() if cash_parties is not None and not cash_parties.empty else pd.NaT
-        auto = auto[auto["month_end"].map(lambda me: sunlit_month(me)[0] >= first_cf - pd.Timedelta(days=1))]
-        auto = auto[auto["month_end"] < month_end_of(pd.Timestamp(today or pd.Timestamp.today()))]
+        this_month = month_end_of(pd.Timestamp(today or pd.Timestamp.today()))
+        keep = [bool(sunlit_month(me)[0] >= first_cf - pd.Timedelta(days=1) and me < this_month)
+                for me in auto["month_end"]]
+        auto = auto.loc[np.array(keep, dtype=bool)] if len(auto) else auto
         tc = pd.concat([tc, auto.rename(columns={"paid": "team_cost"})], ignore_index=True)
     rev_tc = rev_of_months(tc) if len(tc) else 0.0
     team = float(tc["team_cost"].sum()) / rev_tc * 100 if len(tc) and rev_tc else np.nan
