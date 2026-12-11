@@ -20,7 +20,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from core.cashflow import build_frames, parse_dump, read_workbook
+from core.cashflow import build_frames, merge_auto_tabs, parse_dump, read_workbook
 from core.cashpulse import parse_frozen
 from core.config import CASH_PULSE, CASHFLOW, SHEETS
 
@@ -90,7 +90,16 @@ class SheetReader:
         sid = CASHFLOW["sheet_id"]
         if sid not in self._books:
             self._books[sid] = self._gc.open_by_key(sid)
-        return read_workbook(self._books[sid], CASHFLOW.get("max_tabs", 200))
+        tabs = read_workbook(self._books[sid], CASHFLOW.get("max_tabs", 200))
+        aid = CASHFLOW.get("auto_sheet_id")
+        if aid:
+            try:
+                if aid not in self._books:
+                    self._books[aid] = self._gc.open_by_key(aid)
+                tabs = merge_auto_tabs(tabs, read_workbook(self._books[aid], CASHFLOW.get("max_tabs", 200)))
+            except Exception as e:    # no access yet -> fall back to the Finance copies
+                print(f"Cash Flow Auto Report not readable ({e}); using Finance day tabs only.")
+        return tabs
 
     def cash_pulse_frozen(self) -> list[list[str]]:
         """Frozen Monday pulses (written by pulse_job.py). Empty if the tab does not exist yet."""

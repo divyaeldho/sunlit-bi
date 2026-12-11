@@ -379,6 +379,25 @@ def read_workbook(book, max_tabs: int = 150) -> dict[str, list[list[str]]]:
     return out
 
 
+def merge_auto_tabs(finance: dict[str, list[list[str]]],
+                    auto: dict[str, list[list[str]]]) -> dict[str, list[list[str]]]:
+    """Use the Cash Flow Auto Report's own day tabs where they exist.
+
+    The copies in "Daily report on cash flow" are snapshots taken when Finance ran the report and are
+    not refreshed later, so they can miss late Tally entries (and keep an old "Check: ... not uploaded"
+    line). The auto report rebuilds its last 10 days on every run, so its tabs are the settled figures.
+    Older manual tabs (before 26.10.2026) and the Exclusions tab still come from the Finance workbook.
+    """
+    if not auto:
+        return finance
+    auto_days = {t: rows for t, rows in auto.items() if is_day_tab(t)}
+    auto_dates = {_guess_date(t) for t in auto_days}
+    out = {t: rows for t, rows in finance.items()
+           if not (is_day_tab(t) and _guess_date(t) in auto_dates)}
+    out.update(auto_days)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Company monthly target — Net Operating Cash Flow
 # ---------------------------------------------------------------------------

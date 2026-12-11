@@ -118,6 +118,9 @@ ACT_TARGET_PCT = 80          # weekly "acted within 7 days" % the management vie
 # Finance "Daily report on cash flow" — ONE TAB PER DAY (03.10, 01.10 ...), read by core/cashflow.py
 CASHFLOW = {
     "sheet_id": "1MrTfl5knMNEZq6CE6zXhacJ4dWuopnh0womyH6Gf6RA",   # Daily report on cash flow
+    # Cash Flow Auto Report — its day tabs are rebuilt with late Tally entries, so they win over the
+    # snapshot copies above for the same date. The BI service account needs Viewer on this sheet.
+    "auto_sheet_id": "1agWFjpNX-eICBud8bgiSeceSq6OJj9ljxVQmS2lqZvU",
     "max_tabs": 200,          # read only the latest N daily tabs (all in one API call)
 }
 
