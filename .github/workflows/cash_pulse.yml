@@ -1,17 +1,26 @@
 # Freezes the Monday Cash Pulse into the 'Cash_Pulse_Weekly' tab.
-# Monday 13:30 IST (08:00 UTC) — after the morning Tally upload and the 12:00 cash flow run.
+# Monday 13:37, 15:07 and 16:37 IST — after the morning Tally upload and the 12:00 cash flow run.
+# GitHub can start a scheduled run hours late (14 Dec 2026 ran on Tuesday morning), so there are three
+# tries away from the top of the hour. pulse_job.py skips a week that is already frozen.
 # Copy to .github/workflows/ (like management_brief.yml). Uses the same GOOGLE_SERVICE_ACCOUNT_JSON secret;
 # that service account must be EDITOR on the "Daily report on cash flow" sheet.
 name: Sunlit cash pulse freeze
 
 on:
   schedule:
-    - cron: "0 8 * * 1"
+    - cron: "7 8 * * 1"
+    - cron: "37 9 * * 1"
+    - cron: "7 11 * * 1"
   workflow_dispatch:
     inputs:
       backfill:
         description: "Freeze every completed week not yet frozen (yes/no)"
         default: "no"
+
+# One run at a time, so two late runs can't both write the same week.
+concurrency:
+  group: cash-pulse-freeze
+  cancel-in-progress: false
 
 jobs:
   freeze:
